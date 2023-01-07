@@ -118,8 +118,7 @@ cc_library_static {
     defaults: [
         "vold_default_flags",
         "vold_default_libs",
-        "keystore2_use_latest_aidl_ndk_shared",
-        "vold_defaults"
+        "keystore2_use_latest_aidl_ndk_shared"
     ],
     include_dirs: [
         "system/core/gatekeeperd/include"
@@ -368,14 +367,9 @@ bootstrap_go_package {
         "soong-cc"
     ],
     srcs: [
-        "vold_defaults.go",
         "soong/makevars.go"
     ],
     pluginFor: ["soong_build"]
-}
-
-vold_defaults {
-  name: "vold_defaults"
 }
 
 aconfig_declarations {
