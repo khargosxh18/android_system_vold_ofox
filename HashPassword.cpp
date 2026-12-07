@@ -80,10 +80,11 @@ std::string PersonalizedHash(const char* prefix, const std::string& Password) {
 	return PersonalizedHash(prefix, Password.c_str(), Password.size());
 }
 
-std::string PersonalizedHashSP800(const char* label, const char* context, const char* key, const size_t key_size) {
+static std::string PersonalizedHashSP800Internal(const char* label, const char* context,
+		const char* key, const size_t key_size, const EVP_MD* md) {
 	HMAC_CTX ctx;
 	HMAC_CTX_init(&ctx);
-	HMAC_Init_ex(&ctx, key, key_size, EVP_sha256(), NULL);
+	HMAC_Init_ex(&ctx, key, key_size, md, NULL);
 	unsigned int counter = 1;
 	endianswap(&counter);
 	HMAC_Update(&ctx, (const unsigned char*)&counter, 4);
@@ -98,17 +99,26 @@ std::string PersonalizedHashSP800(const char* label, const char* context, const 
 	endianswap(&finalValue);
 	HMAC_Update(&ctx, (const unsigned char*)&finalValue, 4);
 
-	unsigned char output[SHA256_DIGEST_LENGTH];
+	unsigned char output[SHA512_DIGEST_LENGTH];
 	unsigned int out_size = 0;
 	HMAC_Final(&ctx, output, &out_size);
+	HMAC_CTX_cleanup(&ctx);
 
 	int index = 0;
 	char hex_hash[SHA256_HEX_SIZE + 1];
-	for(index = 0; index < SHA256_DIGEST_LENGTH; index++)
+	for (index = 0; index < SHA256_DIGEST_LENGTH; index++)
 		sprintf(hex_hash + (index * 2), "%02x", output[index]);
 	hex_hash[SHA256_HEX_SIZE] = 0;
 	std::string ret = hex_hash;
 	return ret;
+}
+
+std::string PersonalizedHashSP800(const char* label, const char* context, const char* key, const size_t key_size) {
+	return PersonalizedHashSP800Internal(label, context, key, key_size, EVP_sha256());
+}
+
+std::string PersonalizedHashSP800Sha512(const char* label, const char* context, const char* key, const size_t key_size) {
+	return PersonalizedHashSP800Internal(label, context, key, key_size, EVP_sha512());
 }
 
 std::string HashPassword(const std::string& Password) {

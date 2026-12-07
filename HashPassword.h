@@ -33,6 +33,7 @@ void* PersonalizedHashBinary(const char* prefix, const char* key, const size_t k
 std::string PersonalizedHash(const char* prefix, const char* key, const size_t key_size);
 std::string PersonalizedHash(const char* prefix, const std::string& Password);
 std::string PersonalizedHashSP800(const char* label, const char* context, const char* key, const size_t key_size);
+std::string PersonalizedHashSP800Sha512(const char* label, const char* context, const char* key, const size_t key_size);
 std::string HashPassword(const std::string& Password);
 
 template <class T>
