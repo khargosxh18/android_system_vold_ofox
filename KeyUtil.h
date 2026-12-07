@@ -54,6 +54,11 @@ bool installKey(const std::string& mountpoint, const android::fscrypt::Encryptio
 // Evict a file-based encryption key from the kernel.
 bool evictKey(const std::string& mountpoint, const android::fscrypt::EncryptionPolicy& policy);
 
+// Reinstall cached encryption keys for the specified mountpoint after remounting.
+bool restoreCachedKeys(const std::string& mountpoint);
+
+// Clear cached encryption keys for the specified mountpoint (e.g. on Format Data).
+void clearCachedKeys(const std::string& mountpoint);
 // Retrieves the key from the named directory, or generates it if it doesn't
 // exist.
 bool retrieveOrGenerateKey(const std::string& key_path, const std::string& tmp_path,

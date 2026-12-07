@@ -66,6 +66,17 @@ struct CryptoOptions {
 
 static const std::string kDmNameUserdata = "userdata";
 
+struct CachedUserdataParams {
+    bool valid = false;
+    std::string blk_device;
+    KeyBuffer key;
+    CryptoOptions options;
+};
+
+static CachedUserdataParams& getCachedUserdataParams() {
+    static auto* params = new CachedUserdataParams();
+    return *params;
+}
 // The first entry in this table is the default crypto type.
 constexpr CryptoType supported_crypto_types[] = {aes_256_xts, adiantum};
 
@@ -207,6 +218,13 @@ static bool create_crypto_blk_dev(const std::string& dm_name, const std::string&
     // cannot guarantee them across device boots. Let's use the logical paths.
     if (is_userdata) {
         *crypto_blkdev = "/dev/block/mapper/" + dm_name;
+        if (dm_name == kDmNameUserdata) {
+            auto& cached = getCachedUserdataParams();
+            cached.valid = true;
+            cached.blk_device = blk_device;
+            cached.key = key;
+            cached.options = options;
+        }
     }
     return true;
 }
@@ -327,6 +345,8 @@ bool fscrypt_mount_metadata_encrypted(const std::string& blk_device, const std::
         LOG(ERROR) << "Failed to get data_rec for " << mount_point;
         return false;
     }
+
+	data_rec->fs_mgr_flags.check = false;
 
     unsigned int options_format_version = 1;
     {
@@ -510,6 +530,29 @@ bool destroy_dsu_metadata_key(const std::string& dsu_slot) {
     LOG(INFO) << "Remove DSU metadata_key_dir: " << dsu_metadata_key_dir;
     // DeleteDirContentsAndDir() already logged any error, so don't log repeatedly.
     return android::vold::DeleteDirContentsAndDir(dsu_metadata_key_dir) == android::OK;
+}
+
+bool fscrypt_remap_userdata(std::string* crypto_blkdev) {
+    auto& cached = getCachedUserdataParams();
+    if (!cached.valid) {
+        LOG(ERROR) << "No cached userdata metadata encryption params available";
+        return false;
+    }
+    auto& dm = DeviceMapper::Instance();
+    if (dm.GetState(kDmNameUserdata) == DmDeviceState::ACTIVE) {
+        if (crypto_blkdev) *crypto_blkdev = "/dev/block/mapper/" + kDmNameUserdata;
+        return true;
+    }
+    uint64_t nr_sec = 0;
+    return create_crypto_blk_dev(kDmNameUserdata, cached.blk_device, cached.key, cached.options,
+                                 crypto_blkdev, &nr_sec, true);
+}
+
+void fscrypt_clear_userdata_cache() {
+    auto& cached = getCachedUserdataParams();
+    cached.valid = false;
+    cached.blk_device.clear();
+    cached.key = KeyBuffer();
 }
 
 }  // namespace vold

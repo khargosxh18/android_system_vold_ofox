@@ -41,6 +41,8 @@ bool defaultkey_setup_ext_volume(const std::string& label, const std::string& bl
 
 bool destroy_dsu_metadata_key(const std::string& dsu_slot);
 
+bool fscrypt_remap_userdata(std::string* crypto_blkdev);
+void fscrypt_clear_userdata_cache();
 }  // namespace vold
 }  // namespace android
 #endif

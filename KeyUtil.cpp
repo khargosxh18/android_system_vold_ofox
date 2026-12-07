@@ -17,6 +17,7 @@
 #include "KeyUtil.h"
 
 #include <iomanip>
+#include <map>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -42,6 +43,10 @@ using android::fscrypt::EncryptionPolicy;
 // This prevents race conditions between evicting and reinstalling keys.
 static std::mutex fscrypt_keyring_mutex;
 
+static std::map<std::string, std::map<std::string, KeyBuffer>>& getCachedKeys() {
+    static auto* cache = new std::map<std::string, std::map<std::string, KeyBuffer>>();
+    return *cache;
+}
 const KeyGeneration neverGen() {
     return KeyGeneration{0, false, false};
 }
@@ -192,6 +197,7 @@ bool installKey(const std::string& mountpoint, const EncryptionOptions& options,
         policy->key_raw_ref =
                 std::string((char*)arg->key_spec.u.identifier, FSCRYPT_KEY_IDENTIFIER_SIZE);
     }
+    getCachedKeys()[mountpoint][policy->key_raw_ref] = arg_buf;
     LOG(INFO) << "Installed fscrypt key with ref " << keyrefstring(policy->key_raw_ref) << " to "
                << mountpoint;
     return true;
@@ -277,6 +283,10 @@ bool evictKey(const std::string& mountpoint, const EncryptionPolicy& policy) {
         PLOG(ERROR) << "Failed to evict fscrypt key with ref " << ref << " from " << mountpoint;
         return false;
     }
+    auto& cache = getCachedKeys();
+    if (auto it = cache.find(mountpoint); it != cache.end()) {
+        it->second.erase(policy.key_raw_ref);
+    }
 
     LOG(INFO) << "Evicted fscrypt key with ref " << ref << " from " << mountpoint;
     if (arg.removal_status_flags & FSCRYPT_KEY_REMOVAL_STATUS_FLAG_OTHER_USERS) {
@@ -293,6 +303,38 @@ bool evictKey(const std::string& mountpoint, const EncryptionPolicy& policy) {
         busyFilesThread.detach();
     }
     return true;
+}
+
+bool restoreCachedKeys(const std::string& mountpoint) {
+    const std::lock_guard<std::mutex> lock(fscrypt_keyring_mutex);
+    auto& cache = getCachedKeys();
+    auto it = cache.find(mountpoint);
+    if (it == cache.end() || it->second.empty()) {
+        return true;
+    }
+
+    android::base::unique_fd fd(open(mountpoint.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+    if (fd == -1) {
+        PLOG(ERROR) << "Failed to open " << mountpoint << " to restore keys";
+        return false;
+    }
+
+    bool ok = true;
+    for (auto& [ref, arg_buf] : it->second) {
+        struct fscrypt_add_key_arg* arg = (struct fscrypt_add_key_arg*)arg_buf.data();
+        if (ioctl(fd, FS_IOC_ADD_ENCRYPTION_KEY, arg) != 0) {
+            PLOG(ERROR) << "Failed to restore fscrypt key " << keyrefstring(ref) << " to "
+                        << mountpoint;
+            ok = false;
+        }
+    }
+    LOG(INFO) << "Restored " << it->second.size() << " cached fscrypt keys to " << mountpoint;
+    return ok;
+}
+
+void clearCachedKeys(const std::string& mountpoint) {
+    const std::lock_guard<std::mutex> lock(fscrypt_keyring_mutex);
+    getCachedKeys().erase(mountpoint);
 }
 
 bool retrieveOrGenerateKey(const std::string& key_path, const std::string& tmp_path,
