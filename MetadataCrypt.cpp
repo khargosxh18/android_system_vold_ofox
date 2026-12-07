@@ -346,8 +346,6 @@ bool fscrypt_mount_metadata_encrypted(const std::string& blk_device, const std::
         return false;
     }
 
-	data_rec->fs_mgr_flags.check = false;
-
     unsigned int options_format_version = 1;
     {
         EncryptionOptions options;
