@@ -97,6 +97,13 @@ extern "C" bool fscrypt_policy_set_struct(const char *directory, fscrypt_policy 
         PLOG(ERROR) << "Failed to open directory " << directory;
         return false;
     }
+
+    if (ioctl(fd, FS_IOC_SET_ENCRYPTION_POLICY, fep)) {
+            PLOG(ERROR) << "Failed to set encryption policy for " << directory;
+            close(fd);
+            return false;
+    }
+
     close(fd);
     return true;
 }
